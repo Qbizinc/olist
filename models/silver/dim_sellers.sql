@@ -1,14 +1,14 @@
-SELECT "dbt_jeck_bronze__stg_olist_sellers"."SELLER_ID",
-    "dbt_jeck_bronze__stg_olist_sellers"."SELLER_ZIP_CODE_PREFIX",
-    CASE
-        WHEN LENGTH(CAST("dbt_jeck_bronze__stg_olist_sellers"."SELLER_ZIP_CODE_PREFIX" AS VARCHAR)) = 4 THEN CONCAT('0', COALESCE(CAST("dbt_jeck_bronze__stg_olist_sellers"."SELLER_ZIP_CODE_PREFIX" AS VARCHAR), ''))
-        ELSE CAST("dbt_jeck_bronze__stg_olist_sellers"."SELLER_ZIP_CODE_PREFIX" AS VARCHAR)
-    END AS "SELLER_ZIP_CODE_FIXED",
-    "dbt_jeck_bronze__stg_olist_sellers"."SELLER_CITY",
-    "dbt_jeck_bronze__stg_olist_sellers"."SELLER_STATE",
-    CONCAT(COALESCE(CONCAT(COALESCE("dbt_jeck_bronze__stg_olist_sellers"."SELLER_CITY", ''), ', '), ''), COALESCE("dbt_jeck_bronze__stg_olist_sellers"."SELLER_STATE", '')) AS "SELLER_CITY_STATE",
-    "dbt_jeck_bronze__stg_olist_geolocation"."GEOLOCATION_LAT",
-    "dbt_jeck_bronze__stg_olist_geolocation"."GEOLOCATION_LNG"
-FROM {{ref('stg_olist_sellers')}} AS "dbt_jeck_bronze__stg_olist_sellers"
-    LEFT JOIN {{ref('stg_olist_geolocation')}} AS "dbt_jeck_bronze__stg_olist_geolocation" ON "dbt_jeck_bronze__stg_olist_sellers"."SELLER_ZIP_CODE_PREFIX" = "dbt_jeck_bronze__stg_olist_geolocation"."GEOLOCATION_ZIP_CODE_PREFIX"
-GROUP BY 7, 8, 4, 6, 1, 5, 3, 2
+-- models/silver/dim_sellers.sql
+-- One row per seller_id. Coordinates are the average of the seller's zip prefix.
+SELECT
+    sellers.seller_id,
+    sellers.seller_zip_code_prefix,
+    LPAD(sellers.seller_zip_code_prefix::VARCHAR, 5, '0') AS seller_zip_code_fixed,
+    sellers.seller_city,
+    sellers.seller_state,
+    CONCAT(COALESCE(sellers.seller_city, ''), ', ', COALESCE(sellers.seller_state, '')) AS seller_city_state,
+    geo.geolocation_lat,
+    geo.geolocation_lng
+FROM {{ ref('stg_olist_sellers') }} AS sellers
+LEFT JOIN {{ ref('geolocation_by_zip') }} AS geo
+    ON sellers.seller_zip_code_prefix = geo.zip_code_prefix

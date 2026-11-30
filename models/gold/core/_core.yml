@@ -1,0 +1,331 @@
+version: 2
+
+# Conformed star schema. Contracts are enforced: names and types below are the published interface.
+
+models:
+  - name: dim_date
+    description: One row per calendar day, 2016-01-01 to 2019-12-31. Also the MetricFlow time spine.
+    config:
+      group: core
+      contract: {enforced: true}
+    time_spine:
+      standard_granularity_column: date_day
+    columns:
+      - name: date_day
+        data_type: date
+        granularity: day
+        data_tests: [unique, not_null]
+      - name: month_start
+        data_type: date
+      - name: quarter_start
+        data_type: date
+      - name: year_number
+        data_type: number(4,0)
+      - name: month_number
+        data_type: number(2,0)
+      - name: month_name
+        data_type: varchar
+      - name: day_of_week_iso
+        data_type: number(1,0)
+        description: 1 = Monday ... 7 = Sunday.
+      - name: is_weekend
+        data_type: boolean
+
+  - name: gold_dim_customer
+    description: >
+      GOLD.DIM_CUSTOMER. One row per customer_id (Olist issues one per order). customer_unique_id
+      is the person: count customers with it.
+    config:
+      group: core
+      contract: {enforced: true}
+    columns:
+      - name: customer_id
+        data_type: varchar
+        data_tests: [unique, not_null]
+      - name: customer_unique_id
+        data_type: varchar
+        data_tests: [not_null]
+      - name: customer_zip_code_prefix
+        data_type: varchar
+      - name: customer_city
+        data_type: varchar
+      - name: customer_state
+        data_type: varchar
+        description: Brazilian state code (SP, RJ, ...).
+      - name: customer_lat
+        data_type: float
+      - name: customer_lng
+        data_type: float
+
+  - name: dim_seller
+    description: >
+      One row per seller_id, with how the seller was acquired when it came through the marketing
+      funnel (MQL origin, business segment, won date). Links seller acquisition to sales.
+    config:
+      group: core
+      contract: {enforced: true}
+    columns:
+      - name: seller_id
+        data_type: varchar
+        data_tests: [unique, not_null]
+      - name: seller_zip_code_prefix
+        data_type: varchar
+      - name: seller_city
+        data_type: varchar
+      - name: seller_state
+        data_type: varchar
+      - name: seller_lat
+        data_type: float
+      - name: seller_lng
+        data_type: float
+      - name: is_marketing_acquired
+        data_type: boolean
+        description: TRUE when the seller signed up through a marketing qualified lead (2017-06 to 2018-05 cohorts).
+        data_tests: [not_null]
+      - name: mql_id
+        data_type: varchar
+      - name: acquisition_origin
+        data_type: varchar
+        description: Marketing channel of the lead (organic_search, paid_search, social, ...).
+      - name: business_segment
+        data_type: varchar
+      - name: lead_type
+        data_type: varchar
+      - name: won_date
+        data_type: date
+
+  - name: gold_dim_product
+    description: GOLD.DIM_PRODUCT. One row per product_id.
+    config:
+      group: core
+      contract: {enforced: true}
+    columns:
+      - name: product_id
+        data_type: varchar
+        data_tests: [unique, not_null]
+      - name: product_category
+        data_type: varchar
+        description: English category name; 'unknown' when the source has none.
+        data_tests: [not_null]
+      - name: product_category_name_pt
+        data_type: varchar
+      - name: product_photos_qty
+        data_type: number(38,0)
+      - name: product_weight_g
+        data_type: number(38,0)
+      - name: product_volume_cm3
+        data_type: number(38,0)
+
+  - name: fct_orders
+    description: >
+      One row per order: lifecycle timestamps, item and payment totals, delivery outcome and
+      average review score. Every area metric is built from this table and GOLD.FCT_ORDER_ITEMS;
+      the areas differ in which orders they count and which date they report on.
+    config:
+      group: core
+      contract: {enforced: true}
+    columns:
+      - name: order_id
+        data_type: varchar
+        data_tests: [unique, not_null]
+      - name: customer_id
+        data_type: varchar
+        data_tests:
+          - not_null
+          - relationships:
+              arguments: {to: ref('gold_dim_customer'), field: customer_id}
+      - name: order_status
+        data_type: varchar
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [created, approved, invoiced, processing, shipped, delivered, canceled, unavailable]
+      - name: order_purchase_at
+        data_type: timestamp_ntz
+      - name: order_approved_at
+        data_type: timestamp_ntz
+      - name: order_carrier_at
+        data_type: timestamp_ntz
+        description: When the seller handed the order to the carrier.
+      - name: order_delivered_at
+        data_type: timestamp_ntz
+        description: When the customer received the order.
+      - name: order_estimated_delivery_at
+        data_type: timestamp_ntz
+        description: Delivery date promised to the customer at purchase.
+      - name: order_purchase_date
+        data_type: date
+        description: Reporting date for Sales.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments: {to: ref('dim_date'), field: date_day}
+      - name: order_carrier_date
+        data_type: date
+        description: Reporting date for Logistics.
+      - name: order_delivered_date
+        data_type: date
+        description: Reporting date for Finance.
+      - name: item_count
+        data_type: number(38,0)
+      - name: seller_count
+        data_type: number(38,0)
+      - name: items_price
+        data_type: number(38,2)
+        description: Sum of item prices, BRL, freight excluded.
+      - name: items_freight
+        data_type: number(38,2)
+        description: Sum of item freight, BRL.
+      - name: payment_count
+        data_type: number(38,0)
+      - name: payment_value
+        data_type: number(38,2)
+        description: Total paid for the order, all methods, BRL (includes freight).
+      - name: voucher_value
+        data_type: number(38,2)
+        description: Part of payment_value paid with vouchers (marketing-funded).
+      - name: non_voucher_payment_value
+        data_type: number(38,2)
+        description: payment_value minus voucher_value. Finance revenue for delivered orders.
+      - name: is_shipped
+        data_type: boolean
+        description: The order was handed to the carrier.
+      - name: is_delivered
+        data_type: boolean
+        description: Status 'delivered' and a delivery date is recorded.
+      - name: is_delivered_on_time
+        data_type: boolean
+        description: Delivered on or before the estimated delivery date. NULL when not delivered.
+      - name: delivery_days
+        data_type: number(38,0)
+        description: Days from purchase to delivery. NULL when not delivered.
+      - name: review_score
+        data_type: number(3,2)
+        description: Average review score (1-5) of the order's reviews. NULL when not reviewed.
+
+  - name: gold_fct_order_items
+    description: >
+      GOLD.FCT_ORDER_ITEMS. One row per order item, with keys to every GOLD dim and the seller's
+      dispatch SLA. Same grain and row count as SILVER.FCT_ORDER_ITEMS.
+    config:
+      group: core
+      contract: {enforced: true}
+    columns:
+      - name: order_item_key
+        data_type: varchar
+        description: order_id || '-' || order_item_id.
+        data_tests: [unique, not_null]
+      - name: order_id
+        data_type: varchar
+        data_tests:
+          - not_null
+          - relationships:
+              arguments: {to: ref('fct_orders'), field: order_id}
+      - name: order_item_id
+        data_type: number(38,0)
+        description: Position of the item in the order (1, 2, 3, ...).
+      - name: product_id
+        data_type: varchar
+        data_tests:
+          - not_null
+          - relationships:
+              arguments: {to: ref('gold_dim_product'), field: product_id}
+      - name: seller_id
+        data_type: varchar
+        data_tests:
+          - not_null
+          - relationships:
+              arguments: {to: ref('dim_seller'), field: seller_id}
+      - name: customer_id
+        data_type: varchar
+        data_tests:
+          - relationships:
+              arguments: {to: ref('gold_dim_customer'), field: customer_id}
+      - name: order_status
+        data_type: varchar
+      - name: order_purchase_date
+        data_type: date
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_date'), field: date_day}
+      - name: shipping_limit_at
+        data_type: timestamp_ntz
+        description: Deadline for the seller to hand the item to the carrier.
+      - name: order_carrier_at
+        data_type: timestamp_ntz
+      - name: price
+        data_type: number(38,2)
+        description: Item price, BRL, freight excluded.
+      - name: freight_value
+        data_type: number(38,2)
+      - name: allocated_payment_value
+        data_type: number(38,6)
+        description: The order's payments allocated by the item's share of price + freight.
+      - name: is_shipped_within_limit
+        data_type: boolean
+        description: Handed to the carrier by shipping_limit_at (seller SLA). NULL when not shipped.
+
+  - name: fct_payments
+    description: >
+      One row per payment (order_id, payment_sequential). Vouchers are marketing-funded; Finance
+      excludes them from revenue.
+    config:
+      group: core
+      contract: {enforced: true}
+    columns:
+      - name: payment_key
+        data_type: varchar
+        data_tests: [unique, not_null]
+      - name: order_id
+        data_type: varchar
+        data_tests:
+          - relationships:
+              arguments: {to: ref('fct_orders'), field: order_id}
+      - name: payment_sequential
+        data_type: number(38,0)
+      - name: payment_type
+        data_type: varchar
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [credit_card, boleto, voucher, debit_card, not_defined]
+      - name: payment_installments
+        data_type: number(38,0)
+      - name: payment_value
+        data_type: number(38,2)
+      - name: customer_id
+        data_type: varchar
+      - name: order_status
+        data_type: varchar
+      - name: order_purchase_date
+        data_type: date
+
+  - name: fct_reviews
+    description: One row per review of an order (review_id, order_id). Scores are 1 to 5.
+    config:
+      group: core
+      contract: {enforced: true}
+    columns:
+      - name: review_key
+        data_type: varchar
+        data_tests: [unique, not_null]
+      - name: review_id
+        data_type: varchar
+      - name: order_id
+        data_type: varchar
+        data_tests:
+          - relationships:
+              arguments: {to: ref('fct_orders'), field: order_id}
+      - name: customer_id
+        data_type: varchar
+      - name: review_score
+        data_type: number(1,0)
+        data_tests:
+          - accepted_values:
+              arguments: {values: [1, 2, 3, 4, 5], quote: false}
+      - name: has_comment
+        data_type: boolean
+      - name: review_created_date
+        data_type: date
+      - name: review_answered_at
+        data_type: timestamp_ntz
