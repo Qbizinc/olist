@@ -1,0 +1,23 @@
+version: 2
+
+# Each business area owns its marts and metrics. The same metric name (Revenue, Orders, Average
+# Order Value, On-Time Rate, Freight) means something different in each area; see the column
+# descriptions in gold/marts/_marts.yml and the metrics in gold/_semantic.yml.
+groups:
+  - name: core
+    owner:
+      name: Data Platform
+      email: victor.samayoa@qbizinc.com
+    description: Conformed GOLD dimensions and facts shared by every area.
+  - name: sales
+    owner:
+      name: Sales Analytics
+    description: Sales / Commercial. Revenue is item price at purchase, every order status.
+  - name: finance
+    owner:
+      name: Finance
+    description: Finance. Revenue is cash collected on delivered orders, recognised at delivery.
+  - name: logistics
+    owner:
+      name: Logistics Operations
+    description: Logistics / Operations. Orders and on-time rate are measured from carrier hand-off.

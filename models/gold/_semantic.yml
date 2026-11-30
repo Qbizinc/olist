@@ -1,0 +1,274 @@
+version: 2
+
+# Semantic layer. MetricFlow requires unique metric names AND labels, so the same business name
+# can't appear twice here: each area's metric is namespaced (sales_revenue, finance_revenue) and
+# labeled with its area ("Revenue (Sales)", "Revenue (Finance)"). The undisambiguated name lives in
+# the GOLD mart columns (REVENUE, ORDERS, ...) and in the BI tools.
+
+semantic_models:
+  - name: orders
+    description: Order grain. Source of the Sales, Finance and Logistics order metrics.
+    model: ref('fct_orders')
+    defaults:
+      agg_time_dimension: order_purchase_date
+    entities:
+      - name: order
+        type: primary
+        expr: order_id
+      - name: customer
+        type: foreign
+        expr: customer_id
+    dimensions:
+      - name: order_status
+        type: categorical
+      - name: is_delivered
+        type: categorical
+      - name: order_purchase_date
+        type: time
+        type_params: {time_granularity: day}
+      - name: order_delivered_date
+        type: time
+        type_params: {time_granularity: day}
+      - name: order_carrier_date
+        type: time
+        type_params: {time_granularity: day}
+    measures:
+      - name: sales_item_revenue
+        description: Item price, every status, freight excluded.
+        agg: sum
+        expr: items_price
+      - name: sales_orders_placed
+        description: Orders with at least one item, every status.
+        agg: sum
+        expr: "CASE WHEN item_count > 0 THEN 1 ELSE 0 END"
+      - name: finance_collected_revenue
+        description: Non-voucher payments on delivered orders, recognised at delivery.
+        agg: sum
+        expr: "CASE WHEN is_delivered THEN non_voucher_payment_value ELSE 0 END"
+        agg_time_dimension: order_delivered_date
+      - name: finance_delivered_orders
+        agg: sum
+        expr: "CASE WHEN is_delivered THEN 1 ELSE 0 END"
+        agg_time_dimension: order_delivered_date
+      - name: finance_delivered_freight
+        agg: sum
+        expr: "CASE WHEN is_delivered THEN items_freight ELSE 0 END"
+        agg_time_dimension: order_delivered_date
+      - name: logistics_shipped_orders
+        agg: sum
+        expr: "CASE WHEN is_shipped THEN 1 ELSE 0 END"
+        agg_time_dimension: order_carrier_date
+      - name: logistics_shipped_freight
+        agg: sum
+        expr: "CASE WHEN is_shipped THEN items_freight ELSE 0 END"
+        agg_time_dimension: order_carrier_date
+      - name: logistics_delivered_on_time
+        agg: sum
+        expr: "CASE WHEN is_shipped AND is_delivered_on_time THEN 1 ELSE 0 END"
+        agg_time_dimension: order_carrier_date
+      - name: logistics_delivered
+        agg: sum
+        expr: "CASE WHEN is_shipped AND is_delivered_on_time IS NOT NULL THEN 1 ELSE 0 END"
+        agg_time_dimension: order_carrier_date
+
+  - name: order_items
+    description: Order item grain. Source of the seller dispatch SLA.
+    model: ref('gold_fct_order_items')
+    defaults:
+      agg_time_dimension: order_purchase_date
+    entities:
+      - name: order_item
+        type: primary
+        expr: order_item_key
+      - name: order
+        type: foreign
+        expr: order_id
+      - name: product
+        type: foreign
+        expr: product_id
+      - name: seller
+        type: foreign
+        expr: seller_id
+    dimensions:
+      - name: order_purchase_date
+        type: time
+        type_params: {time_granularity: day}
+    measures:
+      - name: sales_items_shipped_within_limit
+        agg: sum
+        expr: "CASE WHEN is_shipped_within_limit THEN 1 ELSE 0 END"
+      - name: sales_items_shipped
+        agg: sum
+        expr: "CASE WHEN is_shipped_within_limit IS NOT NULL THEN 1 ELSE 0 END"
+
+  - name: payments
+    description: Payment grain.
+    model: ref('fct_payments')
+    defaults:
+      agg_time_dimension: order_purchase_date
+    entities:
+      - name: payment
+        type: primary
+        expr: payment_key
+      - name: order
+        type: foreign
+        expr: order_id
+    dimensions:
+      - name: payment_type
+        type: categorical
+      - name: order_purchase_date
+        type: time
+        type_params: {time_granularity: day}
+    measures:
+      - name: payment_value
+        agg: sum
+      - name: payment_count
+        agg: count
+        expr: payment_key
+
+  - name: customers
+    model: ref('gold_dim_customer')
+    entities:
+      - name: customer
+        type: primary
+        expr: customer_id
+    dimensions:
+      - name: customer_state
+        type: categorical
+      - name: customer_city
+        type: categorical
+
+  - name: sellers
+    model: ref('dim_seller')
+    entities:
+      - name: seller
+        type: primary
+        expr: seller_id
+    dimensions:
+      - name: seller_state
+        type: categorical
+      - name: acquisition_origin
+        type: categorical
+      - name: is_marketing_acquired
+        type: categorical
+
+  - name: products
+    model: ref('gold_dim_product')
+    entities:
+      - name: product
+        type: primary
+        expr: product_id
+    dimensions:
+      - name: product_category
+        type: categorical
+
+metrics:
+  # ---------------------------------------------------------------- Revenue
+  - name: sales_revenue
+    label: Revenue (Sales)
+    description: "Sales: SUM(item price), every order status, freight excluded, by purchase date."
+    type: simple
+    type_params: {measure: sales_item_revenue}
+    config: {group: sales}
+  - name: finance_revenue
+    label: Revenue (Finance)
+    description: >
+      Finance: payments collected on delivered orders, freight included, vouchers excluded, by
+      delivery date.
+    type: simple
+    type_params: {measure: finance_collected_revenue}
+    config: {group: finance}
+
+  # ---------------------------------------------------------------- Orders
+  - name: sales_orders
+    label: Orders (Sales)
+    description: "Sales: orders placed with at least one item, every status, by purchase date."
+    type: simple
+    type_params: {measure: sales_orders_placed}
+    config: {group: sales}
+  - name: finance_orders
+    label: Orders (Finance)
+    description: "Finance: delivered orders, by delivery date."
+    type: simple
+    type_params: {measure: finance_delivered_orders}
+    config: {group: finance}
+  - name: logistics_orders
+    label: Orders (Logistics)
+    description: "Logistics: orders handed to the carrier, by carrier date."
+    type: simple
+    type_params: {measure: logistics_shipped_orders}
+    config: {group: logistics}
+
+  # ---------------------------------------------------------------- Average Order Value
+  - name: sales_average_order_value
+    label: Average Order Value (Sales)
+    description: "Sales: sales_revenue / sales_orders."
+    type: ratio
+    type_params: {numerator: sales_revenue, denominator: sales_orders}
+    config: {group: sales}
+  - name: finance_average_order_value
+    label: Average Order Value (Finance)
+    description: "Finance: finance_revenue / finance_orders."
+    type: ratio
+    type_params: {numerator: finance_revenue, denominator: finance_orders}
+    config: {group: finance}
+
+  # ---------------------------------------------------------------- On-Time Rate
+  - name: sales_items_shipped_within_limit
+    label: Items Shipped Within Limit
+    type: simple
+    type_params: {measure: sales_items_shipped_within_limit}
+    config: {group: sales}
+  - name: sales_items_shipped
+    label: Items Shipped
+    type: simple
+    type_params: {measure: sales_items_shipped}
+    config: {group: sales}
+  - name: sales_on_time_rate
+    label: On-Time Rate (Sales)
+    description: >
+      Sales (seller SLA): share of shipped items the seller handed to the carrier by the shipping
+      limit date, by purchase date.
+    type: ratio
+    type_params: {numerator: sales_items_shipped_within_limit, denominator: sales_items_shipped}
+    config: {group: sales}
+  - name: logistics_orders_delivered_on_time
+    label: Orders Delivered On Time
+    type: simple
+    type_params: {measure: logistics_delivered_on_time}
+    config: {group: logistics}
+  - name: logistics_orders_delivered
+    label: Orders Delivered
+    type: simple
+    type_params: {measure: logistics_delivered}
+    config: {group: logistics}
+  - name: logistics_on_time_rate
+    label: On-Time Rate (Logistics)
+    description: >
+      Logistics (customer promise): share of delivered orders that arrived on or before the
+      estimated delivery date, by carrier date.
+    type: ratio
+    type_params: {numerator: logistics_orders_delivered_on_time, denominator: logistics_orders_delivered}
+    config: {group: logistics}
+
+  # ---------------------------------------------------------------- Freight
+  - name: finance_freight
+    label: Freight (Finance)
+    description: "Finance: freight on delivered orders, by delivery date."
+    type: simple
+    type_params: {measure: finance_delivered_freight}
+    config: {group: finance}
+  - name: logistics_freight
+    label: Freight (Logistics)
+    description: "Logistics: freight on orders handed to the carrier, by carrier date."
+    type: simple
+    type_params: {measure: logistics_shipped_freight}
+    config: {group: logistics}
+
+  # ---------------------------------------------------------------- Payments
+  - name: payments_total
+    label: Payment Value
+    description: All payments, every method and status, by purchase date.
+    type: simple
+    type_params: {measure: payment_value}
+    config: {group: finance}
