@@ -2,6 +2,8 @@ version: 2
 
 models:
   - name: seller_acquisition_funnel
+    config:
+      group: sales
     description: >
       Monthly MQL cohorts by origin: leads, closed deals, conversion rate, days to close, and the
       orders and GMV (item price, BRL) of the sellers each cohort brought in.
@@ -13,10 +15,11 @@ models:
       - name: conversion_rate
         description: closed_deals / mqls.
   - name: monthly_sales_usd
+    config:
+      group: sales
     description: >
       Monthly item sales by product category in BRL and USD, converted at each purchase date's
-      rate. Item grain: PRICE_BRL is about 13.59M in total, against 14.12M in
-      MONTHLY_SALES_BY_PRODUCT_CATEGORY, which inherits FCT_ORDER_ITEMS' payment fan-out.
+      rate. PRICE_BRL is Sales revenue (item price, freight excluded).
     columns:
       - name: order_purchase_month
         tests: [not_null]

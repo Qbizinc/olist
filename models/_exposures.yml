@@ -1,0 +1,66 @@
+version: 2
+
+# BI content that reads these models. Explicit lineage for catalogs that don't parse the BI tool.
+
+exposures:
+  - name: looker_olist_sales
+    label: Olist Sales (Looker)
+    type: dashboard
+    maturity: high
+    url: https://qbiz.cloud.looker.com/dashboards/olist::olist_sales
+    description: >
+      Looker dashboard olist::olist_sales (LookML project olist_looker, Qbizinc/olist-looker). Its
+      "Revenue" measure is price + freight, which matches none of the area definitions.
+    depends_on:
+      - ref('fct_order_items')
+      - ref('dim_product')
+      - ref('monthly_sales_by_product_category')
+      - ref('customer_summary')
+    owner:
+      name: Sales Analytics
+
+  - name: omni_olist_sales
+    label: Olist Sales (Omni)
+    type: dashboard
+    maturity: medium
+    description: Omni dashboard olist-sales-omni on the production SILVER and GOLD tables.
+    depends_on:
+      - ref('fct_order_items')
+      - ref('monthly_sales_by_product_category')
+      - ref('monthly_sales_usd')
+      - ref('seller_acquisition_funnel')
+    owner:
+      name: Sales Analytics
+
+  - name: looker_sales_performance
+    label: Sales Performance (Looker)
+    type: dashboard
+    maturity: high
+    url: https://qbiz.cloud.looker.com/dashboards/olist::sales_performance
+    description: Sales area dashboard. Revenue = item price at purchase, every status.
+    depends_on:
+      - ref('sales_monthly_performance')
+    owner:
+      name: Sales Analytics
+
+  - name: looker_finance_revenue
+    label: Finance Revenue (Looker)
+    type: dashboard
+    maturity: high
+    url: https://qbiz.cloud.looker.com/dashboards/olist::finance_revenue
+    description: Finance area dashboard. Revenue = payments collected on delivered orders, net of vouchers.
+    depends_on:
+      - ref('finance_monthly_revenue')
+    owner:
+      name: Finance
+
+  - name: looker_logistics_delivery
+    label: Logistics Delivery (Looker)
+    type: dashboard
+    maturity: high
+    url: https://qbiz.cloud.looker.com/dashboards/olist::logistics_delivery
+    description: Logistics area dashboard. On-Time Rate = delivered by the estimated date.
+    depends_on:
+      - ref('logistics_monthly_delivery')
+    owner:
+      name: Logistics Operations

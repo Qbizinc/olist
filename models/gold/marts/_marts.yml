@@ -1,0 +1,156 @@
+version: 2
+
+# Area marts. REVENUE, ORDERS, AVERAGE_ORDER_VALUE, ON_TIME_RATE and FREIGHT appear in several marts
+# with the same name and a different definition. REPORTING_MONTH also means a different date in each.
+
+models:
+  - name: sales_monthly_performance
+    description: >
+      Sales / Commercial monthly performance, by purchase month. Revenue is item price (freight
+      excluded) for every order status; On-Time Rate is the seller dispatch SLA.
+    config:
+      group: sales
+    columns:
+      - name: reporting_month
+        description: Month the order was PLACED (order_purchase_timestamp).
+        data_tests: [unique, not_null]
+      - name: revenue
+        description: "Sales Revenue: SUM(item price), BRL, every order status, freight excluded."
+        config:
+          meta: {glossary_term: olist.sales.revenue}
+      - name: orders
+        description: "Sales Orders: orders placed with at least one item, every status."
+        config:
+          meta: {glossary_term: olist.sales.orders}
+      - name: average_order_value
+        description: "Sales AOV: REVENUE / ORDERS."
+        config:
+          meta: {glossary_term: olist.sales.average_order_value}
+      - name: items
+        description: Order items sold.
+      - name: items_shipped
+        description: Items handed to the carrier (ON_TIME_RATE denominator).
+      - name: items_shipped_within_limit
+        description: Items handed to the carrier by the shipping limit date (ON_TIME_RATE numerator).
+      - name: on_time_rate
+        description: >
+          Sales (seller SLA) On-Time Rate: share of shipped items the seller handed to the carrier by
+          the shipping limit date.
+        config:
+          meta: {glossary_term: olist.sales.on_time_rate}
+
+  - name: finance_monthly_revenue
+    description: >
+      Finance monthly revenue, by delivered month. Revenue is cash collected (payments, freight
+      included, vouchers excluded) on delivered orders, recognised when the order is delivered.
+    config:
+      group: finance
+    columns:
+      - name: reporting_month
+        description: Month the order was DELIVERED to the customer.
+        data_tests: [unique, not_null]
+      - name: revenue
+        description: >
+          Finance Revenue: payments on delivered orders, BRL, freight included, voucher payments
+          excluded.
+        config:
+          meta: {glossary_term: olist.finance.revenue}
+      - name: orders
+        description: "Finance Orders: delivered orders."
+        config:
+          meta: {glossary_term: olist.finance.orders}
+      - name: average_order_value
+        description: "Finance AOV: REVENUE / ORDERS."
+        config:
+          meta: {glossary_term: olist.finance.average_order_value}
+      - name: freight
+        description: "Finance Freight: freight on delivered orders, BRL."
+        config:
+          meta: {glossary_term: olist.finance.freight}
+      - name: voucher_value
+        description: Voucher payments on delivered orders, excluded from REVENUE.
+      - name: gross_payments
+        description: All payments on delivered orders (REVENUE + VOUCHER_VALUE).
+
+  - name: logistics_monthly_delivery
+    description: >
+      Logistics / Operations monthly delivery performance, by carrier month. Orders are those
+      handed to the carrier; On-Time Rate is the delivery promise made to the customer.
+    config:
+      group: logistics
+    columns:
+      - name: reporting_month
+        description: Month the order was HANDED TO THE CARRIER.
+        data_tests: [unique, not_null]
+      - name: orders
+        description: "Logistics Orders: orders handed to the carrier."
+        config:
+          meta: {glossary_term: olist.logistics.orders}
+      - name: delivered_orders
+        description: Of those, orders that reached the customer (ON_TIME_RATE denominator).
+      - name: on_time_orders
+        description: Delivered on or before the estimated delivery date (ON_TIME_RATE numerator).
+      - name: on_time_rate
+        description: >
+          Logistics On-Time Rate: share of delivered orders that arrived on or before the estimated
+          delivery date promised at purchase.
+        config:
+          meta: {glossary_term: olist.logistics.on_time_rate}
+      - name: average_delivery_days
+        description: Average days from purchase to delivery.
+      - name: total_delivery_days
+        description: Sum of purchase-to-delivery days over delivered orders (AVERAGE_DELIVERY_DAYS numerator).
+      - name: freight
+        description: "Logistics Freight: freight on orders handed to the carrier, BRL."
+        config:
+          meta: {glossary_term: olist.logistics.freight}
+      - name: items_price
+        description: Item price of the shipped orders, BRL (FREIGHT_RATIO denominator).
+      - name: freight_ratio
+        description: FREIGHT / ITEMS_PRICE.
+
+  - name: customer_summary
+    description: >
+      One row per person (customer_unique_id): lifetime item revenue (price only), orders, first and
+      last purchase. Column names come from the original Omni export and are kept for Looker.
+    config:
+      group: sales
+    columns:
+      - name: CUSTOMER_UNIQUE_ID
+        quote: true
+        data_tests: [unique, not_null]
+      - name: PRICE_SUM
+        quote: true
+        description: Lifetime item revenue, BRL, freight excluded.
+      - name: ORDER_ID_COUNT_DISTINCT
+        quote: true
+        description: Orders placed by the person.
+      - name: ORDER_PURCHASE_TIMESTAMP_DATE__DATE_MIN
+        quote: true
+        description: First purchase date.
+      - name: ORDER_PURCHASE_TIMESTAMP_DATE__DATE_MAX
+        quote: true
+        description: Last purchase date.
+      - name: AVERAGE_ORDER_VALUE_1
+        quote: true
+        description: PRICE_SUM / ORDER_ID_COUNT_DISTINCT (Sales AOV, per person).
+
+  - name: monthly_sales_by_product_category
+    description: >
+      Item revenue and orders per purchase DAY and product category. Despite the name, the grain is
+      daily; BI tools roll it up. Column names come from the original Omni export.
+    config:
+      group: sales
+    data_tests:
+      - unique_combination_of_columns:
+          arguments:
+            columns: ['"ORDER_PURCHASE_TIMESTAMP_DATE_[DATE]"', '"PRODUCT_CATEGORY_NAME_ENGLISH"']
+    columns:
+      - name: PRICE_SUM
+        quote: true
+        description: Item revenue, BRL, freight excluded (Sales definition).
+      - name: ORDER_ID_COUNT_DISTINCT
+        quote: true
+        description: >
+          Distinct orders with an item in the category that day. Summing it across categories counts
+          an order once per category.

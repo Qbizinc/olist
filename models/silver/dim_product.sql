@@ -1,15 +1,15 @@
-SELECT "PRODUCT_ID",
-    "PRODUCT_CATEGORY_NAME_ENGLISH",
-    "PRODUCT_NAME_LENGTH",
-    "PRODUCT_DESCRIPTION_LENGTH",
-    "PRODUCT_PHOTOS_QTY",
-    CASE
-        WHEN "PRODUCT_PHOTOS_QTY" > 1 THEN TRUE
-        ELSE FALSE
-    END AS "HAS_MULTIPLE_PHOTOS",
-    "PRODUCT_WEIGHT_G",
-    "PRODUCT_LENGTH_CM",
-    "PRODUCT_HEIGHT_CM",
-    "PRODUCT_WIDTH_CM"
-FROM {{ ref('stg_olist_products') }} AS "dbt_jeck_bronze__stg_olist_products"
-GROUP BY 6, 2, 4, 9, 1, 8, 3, 5, 7, 10
+-- models/silver/dim_product.sql
+-- One row per product_id.
+SELECT
+    product_id,
+    product_category_name,
+    product_category_name_english,
+    product_name_length,
+    product_description_length,
+    product_photos_qty,
+    COALESCE(product_photos_qty > 1, FALSE) AS has_multiple_photos,
+    product_weight_g,
+    product_length_cm,
+    product_height_cm,
+    product_width_cm
+FROM {{ ref('stg_olist_products') }}

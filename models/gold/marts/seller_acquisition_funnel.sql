@@ -1,13 +1,12 @@
--- models/gold/seller_acquisition_funnel.sql
+-- models/gold/marts/seller_acquisition_funnel.sql
 -- Monthly MQL cohorts by origin: how many leads closed, how fast, and what the sellers they
--- brought in went on to sell. Sales come from item-grain staging (one row per order item), so
--- this GMV does not carry FCT_ORDER_ITEMS' payment fan-out.
+-- brought in went on to sell (item price, BRL, from GOLD.FCT_ORDER_ITEMS).
 WITH seller_sales AS (
     SELECT
         seller_id,
         COUNT(DISTINCT order_id) AS orders,
         SUM(price) AS gmv_brl
-    FROM {{ ref('stg_olist_order_items') }}
+    FROM {{ ref('gold_fct_order_items') }}
     GROUP BY seller_id
 )
 

@@ -1,0 +1,11 @@
+version: 2
+
+models:
+  - name: stg_olist_order_reviews
+    description: >
+      Customer reviews of orders, one row per (review_id, order_id). The source repeats some
+      review_ids across orders. Scores are 1 to 5; malformed rows cast to NULL.
+    data_tests:
+      - unique_combination_of_columns:
+          arguments:
+            columns: [review_id, order_id]

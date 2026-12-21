@@ -1,0 +1,75 @@
+version: 2
+
+models:
+  - name: geolocation_by_zip
+    description: >
+      One row per Brazilian zip code prefix, averaging the source's many geolocation points. Dims
+      join this instead of the raw geolocation, which has about 53 rows per prefix.
+    columns:
+      - name: zip_code_prefix
+        tests: [unique, not_null]
+      - name: source_points
+        description: Number of raw geolocation points averaged into this row.
+
+  - name: dim_customer
+    description: >
+      One row per customer_id. Olist issues a new customer_id for every order; customer_unique_id
+      is the person. Coordinates are the average of the customer's zip prefix.
+    columns:
+      - name: customer_id
+        tests: [unique, not_null]
+      - name: customer_unique_id
+        description: The person behind one or more customer_ids. Count customers with this.
+        tests: [not_null]
+      - name: customer_city_state
+        description: "City and state, e.g. 'sao paulo, SP'."
+
+  - name: dim_sellers
+    description: One row per seller_id, with the average coordinates of its zip prefix.
+    columns:
+      - name: seller_id
+        tests: [unique, not_null]
+      - name: seller_zip_code_fixed
+        description: Zip prefix left-padded to 5 digits.
+
+  - name: dim_product
+    description: One row per product_id, with the English category name.
+    columns:
+      - name: product_id
+        tests: [unique, not_null]
+      - name: has_multiple_photos
+        description: TRUE when the listing has more than one photo.
+
+  - name: dim_people
+    description: >
+      DEPRECATED. Customers and sellers unioned by zip prefix. Nothing in dbt reads it; use
+      GOLD.DIM_CUSTOMER and GOLD.DIM_SELLER. Scheduled for removal.
+    config:
+      meta:
+        deprecated: true
+
+  - name: fct_order_items
+    description: >
+      One row per order item (order_id, order_item_id), with order, product and payment context.
+      Payments are per order: PAYMENT_TYPE is the order's first payment method and PAYMENT_VALUE is
+      the order's total paid allocated by the item's share of price + freight, so summing it gives
+      the total paid without double counting. Kept for the Looker and Omni views; new work should
+      use GOLD.FCT_ORDER_ITEMS.
+    tests:
+      - unique_combination_of_columns:
+          arguments:
+            columns: [order_id, order_item_id]
+    columns:
+      - name: order_id
+        tests: [not_null]
+      - name: order_item_id
+        tests: [not_null]
+      - name: price
+        description: Item price in BRL, freight excluded.
+      - name: freight_value
+        description: Freight charged for the item, in BRL.
+      - name: payment_type
+        description: The order's first payment method (lowest payment_sequential).
+      - name: payment_value
+        description: >
+          The order's total payments allocated to this item by its share of price + freight, in BRL.
